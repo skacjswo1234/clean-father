@@ -1526,7 +1526,8 @@
                         method: 'POST',
                         mode: 'no-cors',
                         headers: {
-                            'Content-Type': 'application/json',
+                            // application/json은 CORS preflight를 유발해 GAS에서 실패할 수 있음
+                            'Content-Type': 'text/plain;charset=utf-8',
                         },
                         body: JSON.stringify(formData)
                     })
