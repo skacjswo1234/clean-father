@@ -1524,29 +1524,36 @@
                     console.log('📤 [리드 전환 테스트] Google Sheets로 데이터 전송 시작');
                     fetch(scriptUrl, {
                         method: 'POST',
-                        mode: 'no-cors',
                         headers: {
-                            // application/json은 CORS preflight를 유발해 GAS에서 실패할 수 있음
+                            // text/plain이면 CORS preflight 없이 GAS로 전송 가능
                             'Content-Type': 'text/plain;charset=utf-8',
                         },
                         body: JSON.stringify(formData)
                     })
-                    .then(function() {
-                        console.log('✅ [리드 전환 테스트] Google Sheets 전송 완료');
-                        
-                        // 성공 메시지
-                        submitButton.textContent = '접수 완료!';
-                        submitButton.style.background = '#22c55e';
-                        
-                        // 폼 초기화
-                        inquiryForm.reset();
-                        
-                        // 3초 후 원래 상태로 복귀
-                        setTimeout(function() {
-                            submitButton.disabled = false;
-                            submitButton.textContent = originalText;
-                            submitButton.style.background = '';
-                        }, 3000);
+                    .then(function(response) {
+                        return response.text().then(function(text) {
+                            var result = null;
+                            try { result = JSON.parse(text); } catch (err) {}
+                            console.log('✅ [리드 전환 테스트] Google Sheets 응답:', result || text);
+
+                            if (result && result.status === 'error') {
+                                throw new Error(result.message || '시트 저장 실패');
+                            }
+
+                            // 성공 메시지
+                            submitButton.textContent = '접수 완료!';
+                            submitButton.style.background = '#22c55e';
+
+                            // 폼 초기화
+                            inquiryForm.reset();
+
+                            // 3초 후 원래 상태로 복귀
+                            setTimeout(function() {
+                                submitButton.disabled = false;
+                                submitButton.textContent = originalText;
+                                submitButton.style.background = '';
+                            }, 3000);
+                        });
                     })
                     .catch(function(error) {
                         console.error('❌ [리드 전환 테스트] Google Sheets 전송 실패:', error);

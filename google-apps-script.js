@@ -1,24 +1,32 @@
 function doPost(e) {
   try {
-    // 스프레드시트 ID를 여기에 입력하세요
+    // 반드시 이 시트 ID여야 함
     var sheetId = '1Az2JPxqr6NjLm37K405KRfy3AIbT_JstwNOrGKK16GY';
-    var sheet = SpreadsheetApp.openById(sheetId).getActiveSheet();
-    
-    // 폼 데이터 파싱
+    var ss = SpreadsheetApp.openById(sheetId);
+    // 탭 이름 '시트1'로 고정
+    var sheet = ss.getSheetByName('시트1') || ss.getSheets()[0];
+
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse({
+        status: 'error',
+        message: '요청 본문이 비어 있습니다.'
+      });
+    }
+
     var data = JSON.parse(e.postData.contents);
-    
-    // 현재 시간 추가
     var timestamp = new Date();
-    
-    // 연락처를 텍스트로 변환 (앞의 0이 사라지지 않도록)
-    // 작은따옴표를 앞에 추가하여 구글 시트가 텍스트로 인식하도록 함
+
+    // 연락처 앞자리 0 보존
     var phoneText = data.phone || '';
     if (phoneText) {
-      // 앞에 작은따옴표를 추가하여 텍스트로 저장 (원본 형식 유지)
       phoneText = "'" + phoneText;
     }
-    
-    // 시트에 데이터 추가
+
+    // 헤더가 없으면 추가
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['접수일시', '이름', '연락처', '서비스', '방문희망일', '주소', '문의내용']);
+    }
+
     sheet.appendRow([
       timestamp,
       data.name || '',
@@ -28,44 +36,69 @@ function doPost(e) {
       data.address || '',
       data.message || ''
     ]);
-    
-    // 이메일 알림 발송
-    var emailRecipient = 'papaclean6398@gmail.com';
-    var emailSubject = '[청소하는아빠] 새로운 문의가 접수되었습니다.';
-    var emailBody = '새로운 문의가 접수되었습니다.\n\n' +
-                    '이름: ' + (data.name || '-') + '\n' +
-                    '연락처: ' + (data.phone || '-') + '\n' +
-                    '서비스: ' + (data.service || '-') + '\n' +
-                    '방문 희망일: ' + (data.date || '-') + '\n' +
-                    '주소: ' + (data.address || '-') + '\n' +
-                    '문의 내용:\n' + (data.message || '-');
-                    
-    MailApp.sendEmail({
-      to: emailRecipient,
-      subject: emailSubject,
-      body: emailBody
+
+    // 이메일은 실패해도 시트 저장은 유지
+    try {
+      MailApp.sendEmail({
+        to: 'papaclean6398@gmail.com',
+        subject: '[청소하는아빠] 새로운 문의가 접수되었습니다.',
+        body:
+          '새로운 문의가 접수되었습니다.\n\n' +
+          '이름: ' + (data.name || '-') + '\n' +
+          '연락처: ' + (data.phone || '-') + '\n' +
+          '서비스: ' + (data.service || '-') + '\n' +
+          '방문 희망일: ' + (data.date || '-') + '\n' +
+          '주소: ' + (data.address || '-') + '\n' +
+          '문의 내용:\n' + (data.message || '-')
+      });
+    } catch (mailError) {
+      // 메일 실패는 무시
+    }
+
+    return jsonResponse({
+      status: 'success',
+      message: '문의가 성공적으로 접수되었습니다.',
+      spreadsheetId: ss.getId(),
+      spreadsheetName: ss.getName(),
+      sheetName: sheet.getName(),
+      spreadsheetUrl: ss.getUrl()
     });
-    
-    // 성공 응답
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        'status': 'success',
-        'message': '문의가 성공적으로 접수되었습니다.'
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
-      
   } catch (error) {
-    // 에러 응답
-    return ContentService
-      .createTextOutput(JSON.stringify({
-        'status': 'error',
-        'message': '오류가 발생했습니다: ' + error.toString()
-      }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonResponse({
+      status: 'error',
+      message: '오류가 발생했습니다: ' + error.toString()
+    });
   }
 }
 
-// 테스트용 함수 (선택사항)
+function doGet() {
+  try {
+    var sheetId = '1Az2JPxqr6NjLm37K405KRfy3AIbT_JstwNOrGKK16GY';
+    var ss = SpreadsheetApp.openById(sheetId);
+    var sheet = ss.getSheetByName('시트1') || ss.getSheets()[0];
+    return jsonResponse({
+      status: 'ok',
+      spreadsheetId: ss.getId(),
+      spreadsheetName: ss.getName(),
+      sheetName: sheet.getName(),
+      spreadsheetUrl: ss.getUrl(),
+      lastRow: sheet.getLastRow()
+    });
+  } catch (error) {
+    return jsonResponse({
+      status: 'error',
+      message: error.toString()
+    });
+  }
+}
+
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Apps Script 편집기에서 직접 실행해 시트 연결 확인
 function test() {
   var e = {
     postData: {
@@ -79,6 +112,6 @@ function test() {
       })
     }
   };
-  doPost(e);
+  var result = doPost(e);
+  Logger.log(result.getContent());
 }
-
